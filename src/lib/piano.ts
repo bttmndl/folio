@@ -25,6 +25,8 @@ export type PianoPlay = {
   heldAngle: Map<string, number>;
   tap: { t: number; x: number; y: number } | null;
   pinch: { dist: number; span: number } | null;
+  /** Semitones added on top of the drawn keys. */
+  shift: number;
 };
 
 const START = 48;
@@ -51,6 +53,7 @@ export function createPianoPlay(): PianoPlay {
     heldAngle: new Map(),
     tap: null,
     pinch: null,
+    shift: 0,
   };
 }
 
@@ -322,7 +325,7 @@ export function updatePiano(
         if (angle != null) play.heldAngle.set(id, angle);
         play.down.add(midi);
         const depth = prevBend ? Math.max(0, prevBend.angle - (angle ?? prevBend.angle)) : 0.3;
-        notes.push({ midi, velocity: Math.max(0.55, Math.min(1, depth / 0.45)) });
+        notes.push({ midi: midi + play.shift, velocity: Math.max(0.55, Math.min(1, depth / 0.45)) });
       }
     }
   });

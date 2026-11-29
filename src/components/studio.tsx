@@ -13,6 +13,7 @@ import {
   type Phase,
 } from "@/lib/editor";
 import { startHandLoop, type PressDirection, type PressStyle, type TrackerBridge } from "@/lib/hand-loop";
+import { noteName } from "@/lib/piano";
 import { playPiano } from "@/lib/piano-synth";
 import { playPluck } from "@/lib/guitar-synth";
 import { solveHomography, type Pt } from "@/lib/homography";
@@ -47,6 +48,7 @@ export function Studio() {
   const [hydrated, setHydrated] = useState(false);
   const [instrument, setInstrument] = useState<"keys" | "guitar" | "piano">("keys");
   const [chord, setChord] = useState("Open strings");
+  const [pitch, setPitch] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,12 +66,14 @@ export function Studio() {
   const calibRef = useRef(calib);
   const watchRef = useRef<{ streak: number; pts: Pt[] | null }>({ streak: 0, pts: null });
   const instrumentRef = useRef(instrument);
+  const pitchRef = useRef(pitch);
   const chordRef = useRef(chord);
   editorRef.current = engine;
   modeRef.current = mode;
   audioRef.current.muted = muted;
   calibRef.current = calib;
   instrumentRef.current = instrument;
+  pitchRef.current = pitch;
   chordRef.current = chord;
 
   const alignment = useMemo(() => {
@@ -99,6 +103,7 @@ export function Studio() {
     onReshape: () => {},
     onGuitar: () => {},
     getInstrument: () => "keys",
+    getPitch: () => 0,
     getMirrored: () => true,
     sheetLocked: () => false,
   });
@@ -167,6 +172,7 @@ export function Studio() {
       }
     },
     getInstrument: () => instrumentRef.current,
+    getPitch: () => pitchRef.current,
     getMirrored: () => mirror,
     sheetLocked: () => calibRef.current.length === 4,
   };
@@ -482,6 +488,20 @@ export function Studio() {
               {instrument === "keys" ? (found ? status : "Looking for the keyboard") : live}
             </p>
           )}
+          {!camError && instrument === "piano" ? (
+            <label className="pitch-bar">
+              <span>Pitch {noteName(48 + pitch)}</span>
+              <input
+                type="range"
+                min={0}
+                max={36}
+                step={1}
+                value={pitch}
+                aria-label="Piano pitch"
+                onChange={(event) => setPitch(Number(event.target.value))}
+              />
+            </label>
+          ) : null}
           {!camError ? (
             <div className="cam-doc">
               <textarea

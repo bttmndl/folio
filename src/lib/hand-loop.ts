@@ -23,6 +23,7 @@ export type TrackerBridge = {
   onReshape: () => void;
   onGuitar: (plucks: { midi: number; velocity: number }[], label: string) => void;
   getInstrument: () => "keys" | "guitar" | "piano";
+  getPitch: () => number;
   getMirrored: () => boolean;
   sheetLocked: () => boolean;
 };
@@ -340,6 +341,7 @@ function paint(
   if (b.getInstrument() === "piano") {
     const screenW = typeof window === "undefined" ? w : window.innerWidth || w;
     const screenH = typeof window === "undefined" ? h : window.innerHeight || h;
+    ctx.piano.shift = Math.max(0, Math.min(36, b.getPitch()));
     const played = updatePiano(
       ctx.piano,
       hands.map((points) => ({ points })),
