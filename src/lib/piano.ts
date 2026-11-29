@@ -20,6 +20,9 @@ export type PianoPlay = {
   aimed: Set<number>;
   aim: Map<string, number>;
   aimAt: Map<string, number>;
+  /** Last knuckle angle, in radians. π is a straight finger. */
+  bend: Map<string, { angle: number; drop: number; since: number }>;
+  heldAngle: Map<string, number>;
   tap: { t: number; x: number; y: number } | null;
   pinch: { dist: number; span: number } | null;
 };
@@ -44,6 +47,8 @@ export function createPianoPlay(): PianoPlay {
     aimed: new Set(),
     aim: new Map(),
     aimAt: new Map(),
+    bend: new Map(),
+    heldAngle: new Map(),
     tap: null,
     pinch: null,
   };
@@ -155,6 +160,36 @@ function keyCenter(midi: number): number {
   return 0.5;
 }
 
+const CURL: Record<number, [number, number, number]> = {
+  8: [5, 6, 8],
+  12: [9, 10, 12],
+  16: [13, 14, 16],
+};
+
+/** Angle at the middle knuckle. π means straight, smaller means curled. */
+export function jointAngle(a: Point, pivot: Point, c: Point): number | null {
+  const v1x = a.x - pivot.x;
+  const v1y = a.y - pivot.y;
+  const v2x = c.x - pivot.x;
+  const v2y = c.y - pivot.y;
+  const m1 = Math.hypot(v1x, v1y);
+  const m2 = Math.hypot(v2x, v2y);
+  if (m1 < 1e-4 || m2 < 1e-4) return null;
+  const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+  return Math.acos(cos);
+}
+
+function fingerAngle(hand: Hand, tipIndex: number): number | null {
+  const chain = CURL[tipIndex];
+  if (!chain) return null;
+  const [mcp, pip, tip] = chain;
+  const a = hand.points[mcp];
+  const b = hand.points[pip];
+  const c = hand.points[tip];
+  if (!a || !b || !c) return null;
+  return jointAngle(a, b, c);
+}
+
 function handAnchor(hand: Hand): Point | null {
   return hand.points[8] ?? hand.points[0] ?? null;
 }
@@ -240,16 +275,30 @@ export function updatePiano(
       const filtered = prev
         ? { x: prev.x * 0.6 + point.x * 0.4, y: prev.y * 0.6 + point.y * 0.4 }
         : point;
-      const prevScreen = prev ? toScreen(prev, videoW, videoH, screenW, screenH) : null;
-      const here = toScreen(point, videoW, videoH, screenW, screenH);
       const midi = committedKey(board, filtered.x * videoW, filtered.y * videoH, play.aim.get(id));
-      const dy = prevScreen ? (here.y - prevScreen.y) * screenH : 0;
-      const dx = prevScreen ? (here.x - prevScreen.x) * screenW : 0;
+      const angle = fingerAngle(hand, tipIndex);
+      const prevBend = play.bend.get(id);
+      let curled = false;
+      if (angle != null) {
+        const delta = prevBend ? prevBend.angle - angle : 0;
+        const stillCurling = delta > 0.03;
+        const drop =
+          !prevBend || now - prevBend.since > 200
+            ? Math.max(0, delta)
+            : stillCurling
+              ? prevBend.drop + delta
+              : delta < -0.05
+                ? 0
+                : prevBend.drop;
+        play.bend.set(id, { angle, drop, since: stillCurling && prevBend ? prevBend.since : now });
+        curled = drop > 0.22 && delta > -0.02;
+      }
       const was = play.held.get(id);
       if (midi == null) {
         play.aim.delete(id);
         play.aimAt.delete(id);
         play.held.delete(id);
+        play.heldAngle.delete(id);
         continue;
       }
       if (play.aim.get(id) !== midi) {
@@ -259,16 +308,21 @@ export function updatePiano(
       play.aimed.add(midi);
       if (was === midi) {
         play.down.add(midi);
-        if (dy < -12) play.held.delete(id);
+        const opened = angle != null && angle > (play.heldAngle.get(id) ?? angle) + 0.14;
+        if (opened) {
+          play.held.delete(id);
+          play.heldAngle.delete(id);
+          const bend = play.bend.get(id);
+          if (bend) bend.drop = 0;
+        }
         continue;
       }
-      const stableFor = now - (play.aimAt.get(id) ?? now);
-      const cameDown = prevScreen != null && dy > 16 && dy > Math.abs(dx) * 1.25;
-      const freshStrike = was == null && dy > 28 && dy > Math.abs(dx);
-      if (cameDown && (stableFor >= 60 || freshStrike)) {
+      if (curled) {
         play.held.set(id, midi);
+        if (angle != null) play.heldAngle.set(id, angle);
         play.down.add(midi);
-        notes.push({ midi, velocity: Math.max(0.55, Math.min(1, dy / 36)) });
+        const depth = prevBend ? Math.max(0, prevBend.angle - (angle ?? prevBend.angle)) : 0.3;
+        notes.push({ midi, velocity: Math.max(0.55, Math.min(1, depth / 0.45)) });
       }
     }
   });
@@ -279,6 +333,8 @@ export function updatePiano(
       play.held.delete(id);
       play.aim.delete(id);
       play.aimAt.delete(id);
+      play.bend.delete(id);
+      play.heldAngle.delete(id);
     }
   }
   return notes;

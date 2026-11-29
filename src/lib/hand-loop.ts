@@ -296,6 +296,8 @@ function paint(
     ctx.piano.aimed.clear();
     ctx.piano.aim.clear();
     ctx.piano.aimAt.clear();
+    ctx.piano.bend.clear();
+    ctx.piano.heldAngle.clear();
   }
   if (b.getInstrument() === "guitar") {
     const tracked: TrackedHand[] = hands.map((points, index) => {
@@ -359,7 +361,7 @@ function paint(
       played.length
         ? played.map((note) => noteName(note.midi)).join(" ")
         : ctx.piano.locked
-          ? "Locked. Press straight down on one key."
+          ? "Locked. Curl a fingertip down onto a key."
           : "Two hands stretch the piano. Double-tap a finger to lock it.",
     );
     return;

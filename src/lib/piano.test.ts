@@ -15,7 +15,16 @@ function finger(x: number, y: number) {
   return { points };
 }
 
-test("both hands stretch the piano, a double-tap locks it, then a press plays", () => {
+function posed(x: number, y: number, bend: number) {
+  const points = Array.from({ length: 21 }, () => ({ x, y }));
+  points[0] = { x, y: y - 0.16 };
+  points[5] = { x, y: y - 0.1 };
+  points[6] = { x: x + bend * 0.05, y: y - 0.05 + bend * 0.015 };
+  points[8] = { x, y };
+  return { points };
+}
+
+test("both hands stretch the piano, a double-tap locks it, then a curl plays", () => {
   const play = createPianoPlay();
   updatePiano(play, [finger(0.3, 0.6), finger(0.7, 0.6)], 0, 1000, 1000, 1000, 1000);
   const before = play.span;
@@ -37,12 +46,27 @@ test("both hands stretch the piano, a double-tap locks it, then a press plays", 
   const board = boardOf(play, 1000, 1000, 1000, 1000);
   const x = board.left + board.width * 0.5;
   const y = board.top + board.height * 0.75;
-  updatePiano(play, [finger(x / 1000, board.top / 1000 - 0.03)], 600, 1000, 1000, 1000, 1000);
-  const notes = updatePiano(play, [finger(x / 1000, y / 1000)], 680, 1000, 1000, 1000, 1000);
+  updatePiano(play, [posed(x / 1000, y / 1000, 0)], 600, 1000, 1000, 1000, 1000);
+  const notes = updatePiano(play, [posed(x / 1000, y / 1000, 1)], 680, 1000, 1000, 1000, 1000);
   assert.ok(notes.length >= 1);
   assert.equal(notes[0]!.midi, keyAt(board, x, y));
-  const second = updatePiano(play, [finger(x / 1000, (y + 4) / 1000)], 760, 1000, 1000, 1000, 1000);
-  assert.equal(second.length, 0);
+  const held = updatePiano(play, [posed(x / 1000, y / 1000, 1)], 760, 1000, 1000, 1000, 1000);
+  assert.equal(held.length, 0);
+});
+
+test("moving a straight finger does not play", () => {
+  const play = createPianoPlay();
+  play.locked = true;
+  play.ready = true;
+  play.cx = 0.5;
+  play.cy = 0.5;
+  play.span = 0.8;
+  const board = boardOf(play, 1000, 1000, 1000, 1000);
+  const x = (board.left + board.width * 0.5) / 1000;
+  const y = (board.top + board.height * 0.7) / 1000;
+  updatePiano(play, [posed(x, y, 0)], 0, 1000, 1000, 1000, 1000);
+  const notes = updatePiano(play, [posed(x, y + 0.04, 0)], 40, 1000, 1000, 1000, 1000);
+  assert.equal(notes.length, 0);
 });
 
 test("rotation keeps the piano on the phone and horizontal", () => {
