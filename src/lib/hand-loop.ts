@@ -361,7 +361,7 @@ function paint(
       played.length
         ? played.map((note) => noteName(note.midi)).join(" ")
         : ctx.piano.locked
-          ? "Locked. Curl a fingertip down onto a key."
+          ? "Locked. Curl a fingertip onto a wide key."
           : "Two hands stretch the piano. Double-tap a finger to lock it.",
     );
     return;

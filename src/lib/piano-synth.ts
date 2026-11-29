@@ -17,6 +17,46 @@ function noiseBuffer(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
+const rooms = new WeakMap<AudioContext, GainNode>();
+
+function room(ctx: AudioContext, dest: AudioNode): GainNode {
+  const existing = rooms.get(ctx);
+  if (existing) return existing;
+  const input = ctx.createGain();
+  const delay = ctx.createDelay(0.5);
+  delay.delayTime.value = 0.16;
+  const feedback = ctx.createGain();
+  feedback.gain.value = 0.2;
+  const tone = ctx.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.frequency.value = 2400;
+  const echo = ctx.createGain();
+  echo.gain.value = 0.22;
+  input.connect(delay);
+  delay.connect(feedback);
+  feedback.connect(tone);
+  tone.connect(delay);
+  delay.connect(echo);
+  echo.connect(dest);
+
+  const seconds = 1.15;
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = impulse.getChannelData(channel);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2.6;
+  }
+  const reverb = ctx.createConvolver();
+  reverb.buffer = impulse;
+  const wet = ctx.createGain();
+  wet.gain.value = 0.2;
+  input.connect(reverb);
+  reverb.connect(wet);
+  wet.connect(dest);
+  rooms.set(ctx, input);
+  return input;
+}
+
 export function playPiano(ctx: AudioContext, dest: AudioNode, midi: number, velocity: number) {
   const t = ctx.currentTime;
   const freq = midiToFreq(midi);
@@ -27,6 +67,7 @@ export function playPiano(ctx: AudioContext, dest: AudioNode, midi: number, velo
   master.gain.exponentialRampToValueAtTime(peak * 0.32, t + 0.22);
   master.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
   master.connect(dest);
+  master.connect(room(ctx, dest));
 
   const partials = [1, 2, 3, 4];
   const levels = [1, 0.42, 0.16, 0.06];

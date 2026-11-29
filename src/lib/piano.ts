@@ -28,7 +28,7 @@ export type PianoPlay = {
 };
 
 const START = 48;
-const WHITES = 15;
+const WHITES = 8;
 const STEPS = [0, 2, 4, 5, 7, 9, 11];
 const NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const TIPS = [8, 12, 16];
@@ -37,7 +37,7 @@ export function createPianoPlay(): PianoPlay {
   return {
     cx: 0.5,
     cy: 0.62,
-    span: 0.86,
+    span: 1.05,
     ready: false,
     locked: false,
     seen: 0,
@@ -98,10 +98,10 @@ export type Board = { left: number; top: number; width: number; height: number; 
 
 export function boardOf(play: PianoPlay, videoW: number, videoH: number, screenW: number, screenH: number): Board {
   const view = visibleFrame(videoW, videoH, screenW, screenH);
-  const span = Math.min(1.15, Math.max(0.34, play.span));
+  const span = Math.min(1.2, Math.max(0.82, play.span));
   const along = span * view.width;
   const width = along;
-  const height = along * 0.32;
+  const height = along * 0.4;
   const cx = view.left + play.cx * view.width;
   const cy = view.top + play.cy * view.height;
   return { left: cx - width / 2, top: cy - height / 2, width, height, angle: 0 };
@@ -219,7 +219,7 @@ export function updatePiano(
     const b = screen[1]!;
     const dist = Math.hypot((a.x - b.x) * screenW, (a.y - b.y) * screenH);
     if (!play.pinch || dist < 8) play.pinch = { dist: Math.max(dist, 8), span: play.span };
-    play.span = Math.min(1.15, Math.max(0.34, play.pinch.span * (dist / play.pinch.dist)));
+    play.span = Math.min(1.2, Math.max(0.82, play.pinch.span * (dist / play.pinch.dist)));
     play.cx = Math.min(0.92, Math.max(0.08, (a.x + b.x) / 2));
     play.cy = Math.min(0.9, Math.max(0.12, (a.y + b.y) / 2));
   } else if (!play.locked) {
@@ -291,7 +291,7 @@ export function updatePiano(
                 ? 0
                 : prevBend.drop;
         play.bend.set(id, { angle, drop, since: stillCurling && prevBend ? prevBend.since : now });
-        curled = drop > 0.22 && delta > -0.02;
+        curled = (drop > 0.12 || delta > 0.09) && delta > 0.02;
       }
       const was = play.held.get(id);
       if (midi == null) {
@@ -308,7 +308,7 @@ export function updatePiano(
       play.aimed.add(midi);
       if (was === midi) {
         play.down.add(midi);
-        const opened = angle != null && angle > (play.heldAngle.get(id) ?? angle) + 0.14;
+        const opened = angle != null && angle > (play.heldAngle.get(id) ?? angle) + 0.1;
         if (opened) {
           play.held.delete(id);
           play.heldAngle.delete(id);
