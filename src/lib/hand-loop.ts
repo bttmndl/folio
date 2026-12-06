@@ -2,7 +2,7 @@ import { applyH, type Pt } from "./homography";
 import { hitTest, KEYS, type KeySpec } from "./keyboard-layout";
 import { previewPathPrefix } from "./preview-path-prefix";
 import { findSheet } from "./sheet-find";
-import { chordLabel, createGuitarPlay, drawGuitar, updateGuitar, type GuitarPlay, type Point, type TrackedHand } from "./guitar";
+import { createStringDraw, drawStrings, updateStrings, type StringDraw } from "./drawn-strings";
 import { createPianoPlay, drawPiano, noteName, updatePiano, type PianoPlay } from "./piano";
 
 export type PressStyle = "tap" | "rest";
@@ -190,9 +190,8 @@ export async function startHandLoop(opts: {
       opts.bridge.current.onLive(text);
     };
 
-    const guitar = createGuitarPlay();
+    const strings = createStringDraw();
     const piano = createPianoPlay();
-    let poseMarks: LM[] | null = null;
     let seenW = 0;
     let seenH = 0;
     const frame = () => {
@@ -231,23 +230,13 @@ export async function startHandLoop(opts: {
             bridge.onSheet(found?.points ?? null);
           }
           const result = landmarker.detectForVideo(video, ts);
-          if (bridge.getInstrument() === "guitar" && poser) {
-            try {
-              const posed = poser.detectForVideo(video, ts);
-              poseMarks = posed.landmarks?.[0] ?? poseMarks;
-            } catch {
-              /* keep the last body pose */
-            }
-          }
           paint(canvas, result.landmarks ?? [], dt, {
             mem,
             holders,
             setDown,
             live,
-            guitar,
+            strings,
             piano,
-            pose: poseMarks,
-            handed: result.handedness ?? [],
             bridge: opts.bridge,
           });
         } catch {
@@ -273,10 +262,8 @@ function paint(
     holders: Map<string, number>;
     setDown: (finger: string, keyId: string | null) => void;
     live: (text: string) => void;
-    guitar: GuitarPlay;
+    strings: StringDraw;
     piano: PianoPlay;
-    pose: LM[] | null;
-    handed: { categoryName?: string }[][];
     bridge: { current: TrackerBridge };
   },
 ) {
@@ -301,40 +288,22 @@ function paint(
     ctx.piano.heldAngle.clear();
   }
   if (b.getInstrument() === "guitar") {
-    const tracked: TrackedHand[] = hands.map((points, index) => {
-      const hinted = ctx.handed[index]?.[0]?.categoryName;
-      const wrist = points[0];
-      const leftWrist = pose?.[15];
-      const rightWrist = pose?.[16];
-      let side: "Left" | "Right" =
-        hinted === "Left" || hinted === "Right" ? hinted : wrist && wrist.x > 0.5 ? "Left" : "Right";
-      if (wrist && leftWrist && rightWrist && Number.isFinite(leftWrist.x) && Number.isFinite(rightWrist.x)) {
-        const dL = Math.hypot(wrist.x - leftWrist.x, wrist.y - leftWrist.y);
-        const dR = Math.hypot(wrist.x - rightWrist.x, wrist.y - rightWrist.y);
-        side = dL <= dR ? "Left" : "Right";
-      }
-      return { side, points };
-    });
-    if (tracked.length === 2 && tracked[0]!.side === tracked[1]!.side) {
-      tracked[1] = { side: tracked[0]!.side === "Left" ? "Right" : "Left", points: tracked[1]!.points };
-    }
-    const pose: Point[] | null = ctx.pose
-      ? ctx.pose.map((point) => {
-          const visibility = (point as LM & { visibility?: number }).visibility;
-          return visibility !== undefined && visibility < 0.35 ? { x: Number.NaN, y: Number.NaN } : point;
-        })
-      : null;
-    const plucks = updateGuitar(ctx.guitar, tracked, pose, performance.now(), w, h);
-    drawGuitar(g, ctx.guitar, w, h, performance.now());
+    const plucks = updateStrings(ctx.strings, hands.map((points) => ({ points })), dt, w, h);
+    drawStrings(g, ctx.strings, w, h, performance.now());
     for (const hand of hands) drawHand(g, hand, w, h);
-    b.onGuitar(plucks, ctx.guitar.hold ? chordLabel(ctx.guitar.frets) : "Step into frame");
-    const notes = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    const names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    b.onGuitar(
+      plucks,
+      ctx.strings.strings.length ? `${ctx.strings.strings.length} string${ctx.strings.strings.length === 1 ? "" : "s"}` : "Pinch to draw",
+    );
     ctx.live(
       plucks.length
-        ? plucks.map((pluck) => notes[pluck.midi % 12]).join(" ")
-        : ctx.guitar.hold
-          ? "Sweep a fingertip across the strings."
-          : "Step back so your shoulders and hands are in frame.",
+        ? plucks.map((pluck) => names[pluck.midi % 12]).join(" ")
+        : ctx.strings.live
+          ? "Hold the line still. It becomes a string."
+          : ctx.strings.strings.length
+            ? "Touch a string. Pinch both hands to add another."
+            : "Pinch thumb and finger on both hands. Hold a straight line.",
     );
     return;
   }
