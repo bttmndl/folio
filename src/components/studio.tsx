@@ -16,6 +16,7 @@ import { startHandLoop, type PressDirection, type PressStyle, type TrackerBridge
 import { noteName } from "@/lib/piano";
 import { playPiano } from "@/lib/piano-synth";
 import { playPluck, type GuitarTone } from "@/lib/guitar-synth";
+import { DEMO_RIFF } from "@/lib/demo-riff";
 import { solveHomography, type Pt } from "@/lib/homography";
 import { KEY_BOUNDS, KEYS, keyById, type KeySpec } from "@/lib/keyboard-layout";
 import { cn } from "@/lib/cn";
@@ -69,6 +70,7 @@ export function Studio() {
   const instrumentRef = useRef(instrument);
   const pitchRef = useRef(pitch);
   const toneRef = useRef(tone);
+  const demoTimers = useRef<number[]>([]);
   const chordRef = useRef(chord);
   editorRef.current = engine;
   modeRef.current = mode;
@@ -276,6 +278,19 @@ export function Studio() {
     if (audio.ctx.state === "suspended") void audio.ctx.resume();
   }
 
+  function playDemo() {
+    for (const id of demoTimers.current) window.clearTimeout(id);
+    primeAudio();
+    const audio = audioRef.current;
+    demoTimers.current = DEMO_RIFF.map((note) =>
+      window.setTimeout(() => {
+        if (!audio.ctx || !audio.gain) return;
+        audio.gain.gain.value = Math.max(audio.volume, 0.85);
+        playPluck(audio.ctx, audio.gain, note.midi + pitchRef.current, note.velocity, toneRef.current);
+      }, note.at),
+    );
+  }
+
   function play(tone: "key" | "mod") {
     const audio = audioRef.current;
     if (audio.muted || !audio.ctx || !audio.gain) return;
@@ -446,15 +461,7 @@ export function Studio() {
               primeAudio();
               const opening = instrument !== "guitar";
               setInstrument(opening ? "guitar" : "keys");
-              if (!opening) return;
-              const audio = audioRef.current;
-              [40, 45, 50, 55, 59, 64].forEach((midi, index) => {
-                window.setTimeout(() => {
-                  if (!audio.ctx || !audio.gain) return;
-                  audio.gain.gain.value = Math.max(audio.volume, 0.85);
-                  playPluck(audio.ctx, audio.gain, midi, 0.9, toneRef.current);
-                }, index * 80);
-              });
+              if (opening) playDemo();
             }}
           >
             {instrument === "guitar" ? "Keys" : "Guitar"}
@@ -516,6 +523,9 @@ export function Studio() {
                 }}
               >
                 Electric
+              </button>
+              <button type="button" onClick={playDemo}>
+                Demo
               </button>
             </div>
           ) : null}
