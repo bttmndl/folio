@@ -15,7 +15,7 @@ import {
 import { startHandLoop, type PressDirection, type PressStyle, type TrackerBridge } from "@/lib/hand-loop";
 import { noteName } from "@/lib/piano";
 import { playPiano } from "@/lib/piano-synth";
-import { playPluck } from "@/lib/guitar-synth";
+import { playPluck, type GuitarTone } from "@/lib/guitar-synth";
 import { solveHomography, type Pt } from "@/lib/homography";
 import { KEY_BOUNDS, KEYS, keyById, type KeySpec } from "@/lib/keyboard-layout";
 import { cn } from "@/lib/cn";
@@ -49,6 +49,7 @@ export function Studio() {
   const [instrument, setInstrument] = useState<"keys" | "guitar" | "piano">("keys");
   const [chord, setChord] = useState("Open strings");
   const [pitch, setPitch] = useState(0);
+  const [tone, setTone] = useState<GuitarTone>("classical");
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -67,6 +68,7 @@ export function Studio() {
   const watchRef = useRef<{ streak: number; pts: Pt[] | null }>({ streak: 0, pts: null });
   const instrumentRef = useRef(instrument);
   const pitchRef = useRef(pitch);
+  const toneRef = useRef(tone);
   const chordRef = useRef(chord);
   editorRef.current = engine;
   modeRef.current = mode;
@@ -74,6 +76,7 @@ export function Studio() {
   calibRef.current = calib;
   instrumentRef.current = instrument;
   pitchRef.current = pitch;
+  toneRef.current = tone;
   chordRef.current = chord;
 
   const alignment = useMemo(() => {
@@ -165,7 +168,7 @@ export function Studio() {
       for (const pluck of plucks) {
         try {
           if (instrumentRef.current === "piano") playPiano(audio.ctx, audio.gain, pluck.midi, pluck.velocity);
-          else playPluck(audio.ctx, audio.gain, pluck.midi, pluck.velocity);
+          else playPluck(audio.ctx, audio.gain, pluck.midi, pluck.velocity, toneRef.current);
         } catch {
           /* keep listening if one note fails to start */
         }
@@ -449,7 +452,7 @@ export function Studio() {
                 window.setTimeout(() => {
                   if (!audio.ctx || !audio.gain) return;
                   audio.gain.gain.value = Math.max(audio.volume, 0.85);
-                  playPluck(audio.ctx, audio.gain, midi, 0.9);
+                  playPluck(audio.ctx, audio.gain, midi, 0.9, toneRef.current);
                 }, index * 80);
               });
             }}
@@ -488,6 +491,34 @@ export function Studio() {
               {instrument === "keys" ? (found ? status : "Looking for the keyboard") : live}
             </p>
           )}
+          {!camError && instrument === "guitar" ? (
+            <div className="tone-pick">
+              <button
+                type="button"
+                className={tone === "classical" ? "on" : ""}
+                onClick={() => {
+                  setTone("classical");
+                  primeAudio();
+                  const audio = audioRef.current;
+                  if (audio.ctx && audio.gain) playPluck(audio.ctx, audio.gain, 52, 0.8, "classical");
+                }}
+              >
+                Classical
+              </button>
+              <button
+                type="button"
+                className={tone === "electric" ? "on" : ""}
+                onClick={() => {
+                  setTone("electric");
+                  primeAudio();
+                  const audio = audioRef.current;
+                  if (audio.ctx && audio.gain) playPluck(audio.ctx, audio.gain, 64, 0.85, "electric");
+                }}
+              >
+                Electric
+              </button>
+            </div>
+          ) : null}
           {!camError && (instrument === "piano" || instrument === "guitar") ? (
             <label className="pitch-bar">
               <span>Pitch {noteName((instrument === "guitar" ? 40 : 48) + pitch)}</span>
