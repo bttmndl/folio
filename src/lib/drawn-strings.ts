@@ -71,6 +71,7 @@ export function updateStrings(
   dt: number,
   viewW: number,
   viewH: number,
+  shift = 0,
 ): Pluck[] {
   const notes: Pluck[] = [];
   const pinches = hands.map(pinchPoint).filter((p): p is Point => !!p);
@@ -142,7 +143,7 @@ export function updateStrings(
     const string = play.strings[best]!;
     play.thumb.set(hi, best);
     string.vibe = 1;
-    notes.push({ midi: string.midi, velocity: 0.9 });
+    notes.push({ midi: string.midi + shift, velocity: 0.9 });
   });
   return notes;
 }

@@ -53,4 +53,8 @@ test("only the thumb plays, and one touch plays one string", () => {
   otherFingers.points[12] = { x: 0.5, y: 0.55 };
   const ignored = updateStrings(play, [otherFingers], 30, 1000, 1000);
   assert.equal(ignored.length, 0);
+  updateStrings(play, [handAt(0.5, 0.1)], 30, 1000, 1000);
+  const raised = updateStrings(play, [handAt(0.5, 0.4)], 30, 1000, 1000, 12);
+  assert.equal(raised.length, 1);
+  assert.equal(raised[0]!.midi, 52);
 });

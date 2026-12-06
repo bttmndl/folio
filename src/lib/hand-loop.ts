@@ -288,7 +288,8 @@ function paint(
     ctx.piano.heldAngle.clear();
   }
   if (b.getInstrument() === "guitar") {
-    const plucks = updateStrings(ctx.strings, hands.map((points) => ({ points })), dt, w, h);
+    const shift = Math.max(0, Math.min(36, b.getPitch()));
+    const plucks = updateStrings(ctx.strings, hands.map((points) => ({ points })), dt, w, h, shift);
     drawStrings(g, ctx.strings, w, h, performance.now());
     for (const hand of hands) drawHand(g, hand, w, h);
     const names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];

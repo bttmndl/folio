@@ -488,16 +488,16 @@ export function Studio() {
               {instrument === "keys" ? (found ? status : "Looking for the keyboard") : live}
             </p>
           )}
-          {!camError && instrument === "piano" ? (
+          {!camError && (instrument === "piano" || instrument === "guitar") ? (
             <label className="pitch-bar">
-              <span>Pitch {noteName(48 + pitch)}</span>
+              <span>Pitch {noteName((instrument === "guitar" ? 40 : 48) + pitch)}</span>
               <input
                 type="range"
                 min={0}
                 max={36}
                 step={1}
                 value={pitch}
-                aria-label="Piano pitch"
+                aria-label="Pitch"
                 onChange={(event) => setPitch(Number(event.target.value))}
               />
             </label>
