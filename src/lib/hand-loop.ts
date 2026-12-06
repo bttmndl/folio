@@ -302,8 +302,8 @@ function paint(
         : ctx.strings.live
           ? "Hold the line still. It becomes a string."
           : ctx.strings.strings.length
-            ? "Touch a string. Pinch both hands to add another."
-            : "Pinch thumb and finger on both hands. Hold a straight line.",
+            ? "Touch one string with your thumb. Pinch both hands to add another."
+            : "Pinch only the thumb and one finger on each hand, then hold a straight line.",
     );
     return;
   }

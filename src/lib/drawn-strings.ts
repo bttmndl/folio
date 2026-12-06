@@ -19,14 +19,15 @@ export type StringDraw = {
   live: { a: Point; b: Point } | null;
   armed: boolean;
   still: number;
-  vibe: number[];
+  /** Which string each thumb is already touching, so one touch plays one string. */
+  thumb: Map<number, number>;
 };
 
 const OPENS = [40, 45, 50, 55, 59, 64];
 const NEON = ["#39f3ff", "#ff3df0", "#b6ff3a", "#ffb020", "#8a7dff", "#ff4d6a"];
 
 export function createStringDraw(): StringDraw {
-  return { strings: [], live: null, armed: true, still: 0, vibe: [] };
+  return { strings: [], live: null, armed: true, still: 0, thumb: new Map() };
 }
 
 export function neonColor(index: number): string {
@@ -41,7 +42,14 @@ function pinchPoint(hand: Hand): Point | null {
   if (!thumb || !index || !wrist || !palm) return null;
   const scale = Math.max(0.05, Math.hypot(palm.x - wrist.x, palm.y - wrist.y));
   const gap = Math.hypot(thumb.x - index.x, thumb.y - index.y);
-  if (gap > scale * 0.55) return null;
+  const others = [12, 16, 20]
+    .map((index) => hand.points[index])
+    .filter((point): point is Point => !!point);
+  const otherGap = others.length
+    ? Math.min(...others.map((point) => Math.hypot(thumb.x - point.x, thumb.y - point.y)))
+    : scale;
+  if (gap > scale * 0.42) return null;
+  if (otherGap < gap * 1.8) return null;
   return { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2 };
 }
 
@@ -104,22 +112,37 @@ export function updateStrings(
   }
 
   if (pinches.length >= 2) return notes;
-  const tips = [4, 8, 12, 16, 20];
-  hands.forEach((hand) => {
-    for (const tipIndex of tips) {
-      const tip = hand.points[tipIndex];
-      if (!tip) continue;
-      const px = tip.x * viewW;
-      const py = tip.y * viewH;
-      play.strings.forEach((string) => {
-        const dist = segDist(px, py, string.a.x * viewW, string.a.y * viewH, string.b.x * viewW, string.b.y * viewH);
-        if (dist > 40) string.hot = false;
-        if (dist > 22 || string.hot) return;
-        string.hot = true;
-        string.vibe = 1;
-        notes.push({ midi: string.midi, velocity: 0.85 });
-      });
+  hands.forEach((hand, hi) => {
+    const thumb = hand.points[4];
+    if (!thumb || pinchPoint(hand)) {
+      play.thumb.delete(hi);
+      return;
     }
+    const px = thumb.x * viewW;
+    const py = thumb.y * viewH;
+    const distOf = (string: DrawnString) =>
+      segDist(px, py, string.a.x * viewW, string.a.y * viewH, string.b.x * viewW, string.b.y * viewH);
+    const held = play.thumb.get(hi);
+    if (held !== undefined) {
+      const string = play.strings[held];
+      if (string && distOf(string) < 36) return;
+      play.thumb.delete(hi);
+      return;
+    }
+    let best = -1;
+    let bestDist = 22;
+    play.strings.forEach((string, index) => {
+      const dist = distOf(string);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = index;
+      }
+    });
+    if (best < 0) return;
+    const string = play.strings[best]!;
+    play.thumb.set(hi, best);
+    string.vibe = 1;
+    notes.push({ midi: string.midi, velocity: 0.9 });
   });
   return notes;
 }
