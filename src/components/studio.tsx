@@ -562,7 +562,7 @@ export function Studio() {
                 readOnly
                 className="doc cam-type"
                 value={instrument === "keys" ? engine.value : chord}
-                placeholder={instrument === "piano" ? "Press a key" : instrument === "guitar" ? "Open strings" : "Words show up here."}
+                placeholder={instrument === "piano" ? "Draw a circle" : instrument === "guitar" ? "Open strings" : "Words show up here."}
                 aria-label="Typed text"
               />
             </div>

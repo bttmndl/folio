@@ -3,7 +3,7 @@ import { hitTest, KEYS, type KeySpec } from "./keyboard-layout";
 import { previewPathPrefix } from "./preview-path-prefix";
 import { findSheet } from "./sheet-find";
 import { createStringDraw, drawStrings, updateStrings, type StringDraw } from "./drawn-strings";
-import { createPianoPlay, drawPiano, noteName, updatePiano, type PianoPlay } from "./piano";
+import { createBuzzerPlay, buzzerName, drawBuzzers, updateBuzzers, type BuzzerPlay } from "./buzzers";
 
 export type PressStyle = "tap" | "rest";
 export type PressDirection = "above" | "facing";
@@ -191,7 +191,7 @@ export async function startHandLoop(opts: {
     };
 
     const strings = createStringDraw();
-    const piano = createPianoPlay();
+    const buzzers = createBuzzerPlay();
     let seenW = 0;
     let seenH = 0;
     const frame = () => {
@@ -236,7 +236,7 @@ export async function startHandLoop(opts: {
             setDown,
             live,
             strings,
-            piano,
+            buzzers,
             bridge: opts.bridge,
           });
         } catch {
@@ -263,7 +263,7 @@ function paint(
     setDown: (finger: string, keyId: string | null) => void;
     live: (text: string) => void;
     strings: StringDraw;
-    piano: PianoPlay;
+    buzzers: BuzzerPlay;
     bridge: { current: TrackerBridge };
   },
 ) {
@@ -273,20 +273,6 @@ function paint(
   const h = canvas.height;
   g.clearRect(0, 0, w, h);
   const b = ctx.bridge.current;
-  if (b.getInstrument() !== "piano" && ctx.piano.ready) {
-    ctx.piano.ready = false;
-    ctx.piano.locked = false;
-    ctx.piano.tap = null;
-    ctx.piano.pinch = null;
-    ctx.piano.last.clear();
-    ctx.piano.held.clear();
-    ctx.piano.down.clear();
-    ctx.piano.aimed.clear();
-    ctx.piano.aim.clear();
-    ctx.piano.aimAt.clear();
-    ctx.piano.bend.clear();
-    ctx.piano.heldAngle.clear();
-  }
   if (b.getInstrument() === "guitar") {
     const shift = Math.max(0, Math.min(36, b.getPitch()));
     const plucks = updateStrings(ctx.strings, hands.map((points) => ({ points })), dt, w, h, shift);
@@ -309,32 +295,28 @@ function paint(
     return;
   }
   if (b.getInstrument() === "piano") {
-    const screenW = typeof window === "undefined" ? w : window.innerWidth || w;
-    const screenH = typeof window === "undefined" ? h : window.innerHeight || h;
-    ctx.piano.shift = Math.max(0, Math.min(36, b.getPitch()));
-    const played = updatePiano(
-      ctx.piano,
+    const shift = Math.max(0, Math.min(36, b.getPitch()));
+    const played = updateBuzzers(
+      ctx.buzzers,
       hands.map((points) => ({ points })),
-      performance.now(),
       w,
       h,
-      screenW,
-      screenH,
+      shift,
     );
-    drawPiano(g, ctx.piano, w, h, screenW, screenH);
+    drawBuzzers(g, ctx.buzzers, w, h, shift);
     for (const hand of hands) drawHand(g, hand, w, h);
     const label = played.length
-      ? played.map((note) => noteName(note.midi)).join(" ")
-      : ctx.piano.locked
-        ? "Locked"
-        : "Pinch to size";
+      ? played.map((note) => buzzerName(note.midi)).join(" ")
+      : ctx.buzzers.buttons.length
+        ? `${ctx.buzzers.buttons.length} buttons`
+        : "Draw a circle";
     b.onGuitar(played, label);
     ctx.live(
       played.length
-        ? played.map((note) => noteName(note.midi)).join(" ")
-        : ctx.piano.locked
-          ? "Locked. Curl a fingertip onto a wide key."
-          : "Two hands stretch the piano. Double-tap a finger to lock it.",
+        ? played.map((note) => buzzerName(note.midi)).join(" ")
+        : ctx.buzzers.buttons.length
+          ? "Tap a button. Left is lower, right is higher."
+          : "Draw a circle with one finger. Each circle is the next note.",
     );
     return;
   }
