@@ -514,6 +514,18 @@ export function Studio() {
               </button>
               <button
                 type="button"
+                className={tone === "acoustic" ? "on" : ""}
+                onClick={() => {
+                  setTone("acoustic");
+                  primeAudio();
+                  const audio = audioRef.current;
+                  if (audio.ctx && audio.gain) playPluck(audio.ctx, audio.gain, 59, 0.85, "acoustic");
+                }}
+              >
+                Acoustic
+              </button>
+              <button
+                type="button"
                 className={tone === "electric" ? "on" : ""}
                 onClick={() => {
                   setTone("electric");
