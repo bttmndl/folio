@@ -12,13 +12,18 @@ export type BuzzerPlay = {
   buttons: Buzzer[];
   trails: Map<number, Point[]>;
   held: Map<number, number>;
+  /** False after the open-palm wait sign, so taps no longer draw. */
+  drawing: boolean;
+  palm: boolean;
+  palmStill: number;
+  palmAt: Point | null;
 };
 
 const NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const MAX = 16;
 
 export function createBuzzerPlay(): BuzzerPlay {
-  return { buttons: [], trails: new Map(), held: new Map() };
+  return { buttons: [], trails: new Map(), held: new Map(), drawing: true, palm: false, palmStill: 0, palmAt: null };
 }
 
 export function buzzerName(midi: number): string {
@@ -28,6 +33,38 @@ export function buzzerName(midi: number): string {
 export function midiAt(buttons: Buzzer[], index: number, shift: number): number {
   const place = buttons.filter((button) => button.x < buttons[index]!.x - 0.001).length;
   return 48 + shift + place;
+}
+
+const FINGERS: [number, number, number][] = [
+  [5, 6, 8],
+  [9, 10, 12],
+  [13, 14, 16],
+  [17, 18, 20],
+];
+
+function straight(mcp: Point, pip: Point, tip: Point, wrist: Point): boolean {
+  const ax = mcp.x - pip.x;
+  const ay = mcp.y - pip.y;
+  const bx = tip.x - pip.x;
+  const by = tip.y - pip.y;
+  const am = Math.hypot(ax, ay);
+  const bm = Math.hypot(bx, by);
+  if (am < 0.012 || bm < 0.012) return false;
+  const cos = Math.max(-1, Math.min(1, (ax * bx + ay * by) / (am * bm)));
+  const reach = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+  const mid = Math.hypot(pip.x - wrist.x, pip.y - wrist.y);
+  return Math.acos(cos) > 2.4 && reach > mid * 1.08;
+}
+
+export function openPalm(hand: Hand): boolean {
+  const wrist = hand.points[0];
+  if (!wrist) return false;
+  return FINGERS.every(([mcp, pip, tip]) => {
+    const a = hand.points[mcp];
+    const b = hand.points[pip];
+    const c = hand.points[tip];
+    return !!a && !!b && !!c && straight(a, b, c, wrist);
+  });
 }
 
 function hypot(a: Point, b: Point): number {
@@ -80,29 +117,54 @@ export function updateBuzzers(
   viewW: number,
   viewH: number,
   shift = 0,
+  dt = 32,
 ): BuzzerNote[] {
   const notes: BuzzerNote[] = [];
   for (const button of play.buttons) button.vibe = Math.max(0, button.vibe * 0.88);
+  const waiting = hands.find(openPalm);
+  if (waiting?.points[0]) {
+    const wrist = waiting.points[0];
+    if (play.palmAt && hypot(play.palmAt, wrist) < 0.04) play.palmStill += dt;
+    else {
+      play.palmAt = { x: wrist.x, y: wrist.y };
+      play.palmStill = 0;
+    }
+    if (play.palmStill > 280 && !play.palm) {
+      play.drawing = !play.drawing;
+      play.palm = true;
+      play.trails.clear();
+    }
+  } else {
+    play.palm = false;
+    play.palmStill = 0;
+    play.palmAt = null;
+  }
   const seen = new Set<number>();
 
   hands.forEach((hand, hi) => {
     const tip = hand.points[8];
     if (!tip) return;
     seen.add(hi);
-    const trail = play.trails.get(hi) ?? [];
-    const last = trail[trail.length - 1];
-    if (!last || hypot(last, tip) > 0.012) trail.push({ x: tip.x, y: tip.y });
-    if (trail.length > 64) trail.splice(0, trail.length - 48);
-    const fitted = findLoop(trail, viewW, viewH);
-    const crowded =
-      fitted &&
-      play.buttons.some((button) => Math.hypot((button.x - fitted.x) * viewW, (button.y - fitted.y) * viewH) < fitted.r * 0.7);
-    if (fitted && !crowded && play.buttons.length < MAX) {
-      play.buttons.push(fitted);
-      trail.length = 0;
-      play.held.set(hi, play.buttons.length - 1);
+    if (play.drawing && !openPalm(hand)) {
+      const trail = play.trails.get(hi) ?? [];
+      const last = trail[trail.length - 1];
+      if (!last || hypot(last, tip) > 0.012) trail.push({ x: tip.x, y: tip.y });
+      if (trail.length > 64) trail.splice(0, trail.length - 48);
+      const fitted = findLoop(trail, viewW, viewH);
+      const crowded =
+        fitted &&
+        play.buttons.some(
+          (button) => Math.hypot((button.x - fitted.x) * viewW, (button.y - fitted.y) * viewH) < fitted.r * 0.7,
+        );
+      if (fitted && !crowded && play.buttons.length < MAX) {
+        play.buttons.push(fitted);
+        trail.length = 0;
+        play.held.set(hi, play.buttons.length - 1);
+      }
+      play.trails.set(hi, trail);
+    } else {
+      play.trails.delete(hi);
     }
-    play.trails.set(hi, trail);
 
     const px = tip.x * viewW;
     const py = tip.y * viewH;

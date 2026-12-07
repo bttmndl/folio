@@ -302,6 +302,7 @@ function paint(
       w,
       h,
       shift,
+      dt,
     );
     drawBuzzers(g, ctx.buzzers, w, h, shift);
     for (const hand of hands) drawHand(g, hand, w, h);
@@ -314,9 +315,9 @@ function paint(
     ctx.live(
       played.length
         ? played.map((note) => buzzerName(note.midi)).join(" ")
-        : ctx.buzzers.buttons.length
-          ? "Tap a button. Left is lower, right is higher."
-          : "Draw a circle with one finger. Each circle is the next note.",
+        : ctx.buzzers.drawing
+          ? "Draw a circle. Hold an open palm to stop and play."
+          : "Playing. Hold an open palm again to draw more circles.",
     );
     return;
   }
