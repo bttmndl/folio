@@ -14,7 +14,7 @@ import {
 } from "@/lib/editor";
 import { startHandLoop, type PressDirection, type PressStyle, type TrackerBridge } from "@/lib/hand-loop";
 import { noteName } from "@/lib/piano";
-import { playPiano } from "@/lib/piano-synth";
+import { playPiano, type PianoVoice } from "@/lib/piano-synth";
 import { playPluck, type GuitarTone } from "@/lib/guitar-synth";
 import { DEMO_RIFF } from "@/lib/demo-riff";
 import { solveHomography, type Pt } from "@/lib/homography";
@@ -51,6 +51,7 @@ export function Studio() {
   const [chord, setChord] = useState("Open strings");
   const [pitch, setPitch] = useState(0);
   const [tone, setTone] = useState<GuitarTone>("classical");
+  const [voice, setVoice] = useState<PianoVoice>("piano");
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -70,6 +71,7 @@ export function Studio() {
   const instrumentRef = useRef(instrument);
   const pitchRef = useRef(pitch);
   const toneRef = useRef(tone);
+  const voiceRef = useRef(voice);
   const demoTimers = useRef<number[]>([]);
   const chordRef = useRef(chord);
   editorRef.current = engine;
@@ -79,6 +81,7 @@ export function Studio() {
   instrumentRef.current = instrument;
   pitchRef.current = pitch;
   toneRef.current = tone;
+  voiceRef.current = voice;
   chordRef.current = chord;
 
   const alignment = useMemo(() => {
@@ -169,7 +172,7 @@ export function Studio() {
       audio.gain.gain.value = Math.max(audio.volume, 0.85);
       for (const pluck of plucks) {
         try {
-          if (instrumentRef.current === "piano") playPiano(audio.ctx, audio.gain, pluck.midi, pluck.velocity);
+          if (instrumentRef.current === "piano") playPiano(audio.ctx, audio.gain, pluck.midi, pluck.velocity, voiceRef.current);
           else playPluck(audio.ctx, audio.gain, pluck.midi, pluck.velocity, toneRef.current);
         } catch {
           /* keep listening if one note fails to start */
@@ -479,7 +482,7 @@ export function Studio() {
                 window.setTimeout(() => {
                   if (!audio.ctx || !audio.gain) return;
                   audio.gain.gain.value = Math.max(audio.volume, 0.85);
-                  playPiano(audio.ctx, audio.gain, midi, 0.85);
+                  playPiano(audio.ctx, audio.gain, midi, 0.85, voiceRef.current);
                 }, index * 90);
               });
             }}
@@ -538,6 +541,34 @@ export function Studio() {
               </button>
               <button type="button" onClick={playDemo}>
                 Demo
+              </button>
+            </div>
+          ) : null}
+          {!camError && instrument === "piano" ? (
+            <div className="tone-pick">
+              <button
+                type="button"
+                className={voice === "piano" ? "on" : ""}
+                onClick={() => {
+                  setVoice("piano");
+                  primeAudio();
+                  const audio = audioRef.current;
+                  if (audio.ctx && audio.gain) playPiano(audio.ctx, audio.gain, 60, 0.85, "piano");
+                }}
+              >
+                Piano
+              </button>
+              <button
+                type="button"
+                className={voice === "synth" ? "on" : ""}
+                onClick={() => {
+                  setVoice("synth");
+                  primeAudio();
+                  const audio = audioRef.current;
+                  if (audio.ctx && audio.gain) playPiano(audio.ctx, audio.gain, 64, 0.85, "synth");
+                }}
+              >
+                Synth
               </button>
             </div>
           ) : null}
